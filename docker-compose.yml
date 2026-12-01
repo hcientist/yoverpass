@@ -1,0 +1,46 @@
+# Self-hosted mirrors for Walkabout (https://github.com/Scouting-HB/Walkabout).
+#   overpass:  OSM streets/paths (highway=*) from the Geofabrik extract GEOFABRIK_REGION (.env), updated hourly from its diffs.
+#   elevation: OpenTopoData serving Copernicus GLO-30 (30 m) tiles fetched by elevation/fetch-tiles.sh.
+# Live: no published ports; NPM proxies to walkabout-overpass and walkabout-elevation on the web network.
+services:
+  overpass:
+    image: wiktorn/overpass-api:v0.7.62.9
+    container_name: walkabout-overpass
+    restart: unless-stopped
+    environment:
+      OVERPASS_MODE: init
+      OVERPASS_META: "no"
+      # Initial import reads a pre-downloaded extract (to re-init from scratch: stop, empty overpass-db/,
+      # download the extract to overpass-db/extract.osm.pbf as in the README, start).
+      OVERPASS_PLANET_URL: file:///db/extract.osm.pbf
+      OVERPASS_DIFF_URL: https://download.geofabrik.de/${GEOFABRIK_REGION:?set GEOFABRIK_REGION in .env}-updates/
+      # Walkabout only queries highway ways, so import just those (and their nodes): far smaller and faster.
+      # Hourly diffs are applied unfiltered (filtering would drop deletions), so other objects trickle in slowly.
+      OVERPASS_PLANET_PREPROCESS: "mv /db/planet.osm.bz2 /db/planet.osm.pbf && osmium tags-filter --overwrite /db/planet.osm.pbf w/highway -f osm.bz2 -o /db/planet.osm.bz2 && rm /db/planet.osm.pbf /db/extract.osm.pbf"
+      OVERPASS_COMPRESSION: gz
+      OVERPASS_UPDATE_SLEEP: 3600
+      OVERPASS_USE_AREAS: "false"
+      OVERPASS_STOP_AFTER_INIT: "false"
+      OVERPASS_FASTCGI_PROCESSES: 4
+      # Everything arrives from NPM's single IP, so per-IP limiting happens in NPM instead.
+      OVERPASS_RATE_LIMIT: 64
+      OVERPASS_MAX_TIMEOUT: 180s
+    volumes:
+      - ./overpass-db:/db
+    networks: [web]
+
+  elevation:
+    build:
+      context: https://github.com/ajnisbet/opentopodata.git#v1.10.0
+      dockerfile: docker/Dockerfile
+    image: walkabout-opentopodata:1.10.0
+    container_name: walkabout-elevation
+    restart: unless-stopped
+    volumes:
+      - ./elevation/data:/app/data:ro
+      - ./elevation/config.yaml:/app/config.yaml:ro
+    networks: [web]
+
+networks:
+  web:
+    external: true

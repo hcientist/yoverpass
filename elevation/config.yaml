@@ -1,0 +1,8 @@
+max_locations_per_request: 500
+# NPM rejects requests from origins other than the Walkabout sites; the header itself can be open.
+access_control_allow_origin: '*'
+datasets:
+  - name: copernicus30m
+    path: data/copernicus30m/
+    filename_epsg: 4326
+    filename_tile_size: 1

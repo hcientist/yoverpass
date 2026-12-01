@@ -1,0 +1,7 @@
+# Rebuildable data (see README)
+overpass-db/
+elevation/data/
+*.log
+
+# Local hostnames and addresses
+.env
